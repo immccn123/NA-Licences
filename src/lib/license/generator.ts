@@ -6,6 +6,46 @@ import type {
 	LicensePersonalization
 } from './types';
 
+const WRAP_WIDTH = 72;
+
+/**
+ * Deterministically wraps prose text to at most `width` characters per line,
+ * using `firstIndent` for the first line and `contIndent` for continuation lines.
+ */
+function wrapText(
+	text: string,
+	firstIndent = '',
+	contIndent = firstIndent,
+	width = WRAP_WIDTH
+): string {
+	const words = text.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+	if (words.length === 0) return '';
+
+	const lines: string[] = [];
+	let current = firstIndent;
+
+	for (const word of words) {
+		const isLineStart = current === firstIndent && lines.length === 0 || current === contIndent && lines.length > 0;
+		const candidate = isLineStart ? `${current}${word}` : `${current} ${word}`;
+
+		if (candidate.length <= width || isLineStart) {
+			current = candidate;
+		} else {
+			lines.push(current);
+			current = `${contIndent}${word}`;
+		}
+	}
+
+	if (current.trim().length > 0) {
+		lines.push(current);
+	}
+	return lines.join('\n');
+}
+
+function wrapItem(label: string, body: string, contIndent: string, width = WRAP_WIDTH): string {
+	return wrapText(body, label, contIndent, width);
+}
+
 function getOfficialTitle(config: LicenseConfig, id: string): { official: string; short: string } {
 	const preset = findPresetById(id);
 	if (preset?.slug === 'nacl') {
@@ -615,8 +655,9 @@ litigation is filed, and shall not be eligible for automatic reinstatement.`
 		number: conditionsSectionNum,
 		key: 'conditions',
 		title: 'CONDITIONS',
-		body: `The grant of rights in ${grantRefPlural} is strictly conditioned upon your
-compliance with all of the following:\n\n${conditionItems.join('\n\n')}`
+		body: `${wrapText(
+			`The grant of rights in ${grantRefPlural} is strictly conditioned upon your compliance with all of the following:`
+		)}\n\n${conditionItems.join('\n\n')}`
 	});
 
 	// =========================================================================
@@ -678,8 +719,9 @@ Excluded Entities:
 			number: extendedSectionNum,
 			key: 'extended',
 			title: 'ANTHROPIC DIRECT PRODUCT RULE',
-			body: `The following restrictions apply in addition to the other conditions and
-obligations of this License (including Section ${conditionsSectionNum}).
+			body: `${wrapText(
+				`The following restrictions apply in addition to the other conditions and obligations of this License (including Section ${conditionsSectionNum}).`
+			)}
 
   (a) Product Scope.
 
@@ -868,7 +910,12 @@ obligations of this License (including Section ${conditionsSectionNum}).
 	survivalItems.push(
 		`Sections ${disclaimerNum} (Disclaimer of Warranty and Limitation of Liability) and ${severabilityNum} (Severability and Construction)`
 	);
-	const survivalList = survivalItems.map((item, idx) => `        (${idx + 1}) ${item}`).join(';\n');
+	const survivalList = survivalItems
+		.map((item, idx) => {
+			const suffix = idx === survivalItems.length - 1 ? '.' : ';';
+			return wrapItem(`        (${idx + 1}) `, `${item}${suffix}`, '            ');
+		})
+		.join('\n');
 
 	const cessationExceptionText =
 		config.base !== 'P'
@@ -880,87 +927,78 @@ obligations of this License (including Section ${conditionsSectionNum}).
 			? 'copying, modification, notice correction, or Corresponding Source hosting/distribution'
 			: 'copying, modification, or notice correction';
 
+	const termPartA = wrapItem(
+		'  (a) ',
+		`Automatic Termination: Your rights under this License terminate automatically and immediately, without notice, if you fail to comply with any term of this License, or at the exact moment you become an Excluded Entity. Upon termination, you must immediately cease ${ceaseActivities} of the Work and any Derivative Works, ${cessationExceptionText}${preExistingSourceException}`,
+		'      '
+	);
+
+	const termPartB = wrapItem(
+		'  (b) ',
+		`Reinstatement After Excluded Entity Status Ends: Upon ceasing to qualify as an Excluded Entity, a person or entity shall automatically become eligible for the grants under this License, subject to all other applicable terms and conditions.${coolingOffReinstatementNote}`,
+		'      '
+	);
+
+	const termPartCIntro = wrapItem(
+		'  (c) ',
+		'Cure, Limited Cure Permission, and Automatic Reinstatement: Except as provided in subsection (e) below, where a violation cannot be fully reversed, cure under this subsection (c) requires immediate cessation of the violation together with all reasonably practicable corrective measures to mitigate its consequences and prevent recurrence (nothing in this sentence makes a violation described in subsection (e) eligible for automatic reinstatement):',
+		'      '
+	);
+
+	const termPartC1 = wrapItem(
+		'      (i)   ',
+		`Limited Permission to Cure: So long as you are not an Excluded Entity and remain eligible for automatic reinstatement under this subsection (c), you retain a strictly limited, non-sublicensable permission solely to perform the minimal ${cureActionsText}—including the delivery of corrective notices, replacement license materials, or corrected copies to recipients of the prior non-compliant distribution—strictly necessary to cure your non-compliance, without initiating or continuing any non-compliant use, deployment, or distribution to additional recipients until full cure is completed.`,
+		'            '
+	);
+
+	const termPartC2 = wrapItem(
+		'      (ii)  ',
+		'Cure Before Notice: If you become aware of your non-compliance, whether independently or through a third party, and completely cure all applicable violations before receiving written notice from the copyright holder, your rights under this License shall be automatically and immediately reinstated upon completion of such cure.',
+		'            '
+	);
+
+	const termPartC3 = wrapItem(
+		'      (iii) ',
+		'Cure Within 45 Days of First Notice: If you receive written notice from the copyright holder reasonably identifying a violation and completely cure all applicable violations within forty-five (45) calendar days after receiving such first written notice, your rights under this License are automatically and immediately reinstated upon completion of such cure. Subsequent reminders or notices concerning the same continuing violation shall not restart or extend the cure period, unless expressly agreed otherwise in writing by the copyright holder.',
+		'            '
+	);
+
+	const termPartC4 = wrapItem(
+		'      (iv)  ',
+		'Forfeiture After 45 Days: If you fail to completely cure all applicable violations within forty-five (45) calendar days after receiving the first written notice from the copyright holder reasonably identifying the relevant violation, you permanently lose eligibility for automatic reinstatement under this License and may regain rights only through an express written license from the copyright holder.',
+		'            '
+	);
+
+	const termPartD = wrapItem(
+		'  (d) ',
+		'Prospective Effect & Downstream Recipients: Any reinstatement under this Section takes effect prospectively only, and does not waive, release, or excuse any liability, claim, or remedy for violations or unauthorized activities occurring prior to reinstatement. Termination of your rights does not terminate the licenses of third-party downstream recipients who received copies or Derivative Works from you, so long as those recipients remain in full compliance and are not Excluded Entities.',
+		'      '
+	);
+
+	const termPartE = wrapItem(
+		'  (e) ',
+		`Exceptions Excluded from Automatic Reinstatement: Automatic reinstatement under subsection (c) does NOT apply to ${nonCurablePrefix}any violation of ${aggravatedTargetText} committed with actual positive knowledge, willful blindness, or intentional evasion${patentNonCurableClause}. For the avoidance of doubt, other factually disputed or non-willful violations remain eligible for cure and automatic reinstatement under subsection (c). Rights excluded from automatic reinstatement under this subsection may be restored only by express written agreement of the copyright holder.`,
+		'      '
+	);
+
+	const termPartFIntro = wrapItem(
+		'  (f) ',
+		'Survival: Termination of your rights under this License does not extinguish provisions that by their nature are intended to survive termination. In particular, the following survive any termination in full force and effect:',
+		'      '
+	);
+
 	sections.push({
 		number: terminationSectionNum,
 		key: 'termination',
 		title: 'TERMINATION AND REINSTATEMENT',
-		body: `  (a) Automatic Termination: Your rights under this License terminate
-      automatically and immediately, without notice, if you fail to comply
-      with any term of this License, or at the exact moment you become an
-      Excluded Entity. Upon termination, you must immediately cease
-      ${ceaseActivities} of the Work and any Derivative Works, ${cessationExceptionText}${preExistingSourceException}
-
-  (b) Reinstatement After Excluded Entity Status Ends: Upon ceasing to
-      qualify as an Excluded Entity, a person or entity shall
-      automatically become eligible for the grants under this License,
-      subject to all other applicable terms and conditions.${coolingOffReinstatementNote}
-
-  (c) Cure, Limited Cure Permission, and Automatic Reinstatement: Except
-      as provided in subsection (e) below, where a violation cannot be
-      fully reversed, cure under this subsection (c) requires immediate
-      cessation of the violation together with all reasonably practicable
-      corrective measures to mitigate its consequences and prevent
-      recurrence (nothing in this sentence makes a violation described in
-      subsection (e) eligible for automatic reinstatement):
-      (i)   Limited Permission to Cure: So long as you are not an Excluded
-            Entity and remain eligible for automatic reinstatement under
-            this subsection (c), you retain a strictly limited,
-            non-sublicensable permission solely to perform the minimal
-            ${cureActionsText}—including the delivery of corrective
-            notices, replacement license materials, or corrected copies
-            to recipients of the prior non-compliant distribution—
-            strictly necessary to cure your non-compliance, without
-            initiating or continuing any non-compliant use, deployment,
-            or distribution to additional recipients until full cure is
-            completed.
-      (ii)  Cure Before Notice: If you become aware of your non-compliance,
-            whether independently or through a third party, and completely
-            cure all applicable violations before receiving written notice
-            from the copyright holder, your rights under this License
-            shall be automatically and immediately reinstated upon
-            completion of such cure.
-      (iii) Cure Within 45 Days of First Notice: If you receive written
-            notice from the copyright holder reasonably identifying a
-            violation and completely cure all applicable violations within
-            forty-five (45) calendar days after receiving such first
-            written notice, your rights under this License are
-            automatically and immediately reinstated upon completion of
-            such cure. Subsequent reminders or notices concerning the same
-            continuing violation shall not restart or extend the cure
-            period, unless expressly agreed otherwise in writing by the
-            copyright holder.
-      (iv)  Forfeiture After 45 Days: If you fail to completely cure all
-            applicable violations within forty-five (45) calendar days
-            after receiving the first written notice from the copyright
-            holder reasonably identifying the relevant violation, you
-            permanently lose eligibility for automatic reinstatement under
-            this License and may regain rights only through an express
-            written license from the copyright holder.
-
-  (d) Prospective Effect & Downstream Recipients: Any reinstatement under
-      this Section takes effect prospectively only, and does not waive,
-      release, or excuse any liability, claim, or remedy for violations or
-      unauthorized activities occurring prior to reinstatement. Termination
-      of your rights does not terminate the licenses of third-party
-      downstream recipients who received copies or Derivative Works from
-      you, so long as those recipients remain in full compliance and are
-      not Excluded Entities.
-
-  (e) Exceptions Excluded from Automatic Reinstatement: Automatic
-      reinstatement under subsection (c) does NOT apply to ${nonCurablePrefix}any violation
-      of ${aggravatedTargetText} committed with actual positive knowledge,
-      willful blindness, or intentional evasion${patentNonCurableClause}.
-      For the avoidance of doubt, other factually disputed or non-willful
-      violations remain eligible for cure and automatic reinstatement
-      under subsection (c). Rights excluded from automatic reinstatement
-      under this subsection may be restored only by express written
-      agreement of the copyright holder.
-
-  (f) Survival: Termination of your rights under this License does not
-      extinguish provisions that by their nature are intended to survive
-      termination. In particular, the following survive any termination
-      in full force and effect:
-${survivalList}.`
+		body: [
+			termPartA,
+			termPartB,
+			[termPartCIntro, termPartC1, termPartC2, termPartC3, termPartC4].join('\n'),
+			termPartD,
+			termPartE,
+			`${termPartFIntro}\n${survivalList}`
+		].join('\n\n')
 	});
 
 	// =========================================================================
@@ -996,16 +1034,9 @@ USE OR OTHER DEALINGS IN THE WORK.`
 		number: severabilitySectionNum,
 		key: 'severability',
 		title: 'SEVERABILITY AND CONSTRUCTION',
-		body: `If any provision of this License—including any portion of the Excluded
-Entity definitions, conditions${extraClauseMention}—is held to be invalid, illegal, or
-unenforceable in any jurisdiction, such provision shall, to the extent
-permitted by applicable law, be narrowed and enforced to the maximum
-scope permissible to fulfill its intended purpose, and the remaining
-provisions shall remain in full force and effect. Under no circumstances
-shall the invalidity, unenforceability, or narrowing of any restriction,
-prohibition, or condition be construed to expand the Grant of Rights in
-${grantRefOr} or to grant any express or implied ${rightTypes}, right, or
-permission to any Excluded Entity.`
+		body: wrapText(
+			`If any provision of this License—including any portion of the Excluded Entity definitions, conditions${extraClauseMention}—is held to be invalid, illegal, or unenforceable in any jurisdiction, such provision shall, to the extent permitted by applicable law, be narrowed and enforced to the maximum scope permissible to fulfill its intended purpose, and the remaining provisions shall remain in full force and effect. Under no circumstances shall the invalidity, unenforceability, or narrowing of any restriction, prohibition, or condition be construed to expand the Grant of Rights in ${grantRefOr} or to grant any express or implied ${rightTypes}, right, or permission to any Excluded Entity.`
+		)
 	});
 
 	// =========================================================================
@@ -1026,10 +1057,12 @@ Copyright (c) ${year} ${holder}`;
 	const sourceHeader = `Copyright (c) ${year} ${holder}
 SPDX-License-Identifier: ${spdxRef}
 
-This file is licensed under ${officialTitle}.
-Use, copying, modification, and distribution are permitted only for
-non-Excluded Entities under the terms of the LICENSE file in the root
-directory.`;
+${wrapText(
+	`This file is licensed under ${officialTitle}. Use, copying, modification, and distribution are permitted only for non-Excluded Entities under the terms of the LICENSE file in the root directory.`,
+	'',
+	'',
+	68
+)}`;
 
 	const robotsTxtSnippet = `# Technical opt-out complementing ${id}
 User-agent: ClaudeBot
@@ -1060,6 +1093,12 @@ ${robotsTxtSnippet
 	.join('\n')}`
 		: '';
 
+	const step3Guide = wrapItem(
+		'3. ',
+		`(Optional) Reference the LICENSE file and identifier (${id}) in your README. Note that because ${id} restricts specific entities, it is a custom non-OSI license rather than an OSI-approved Open Source license—avoid labeling your project as "Open Source" to prevent confusion.`,
+		'   '
+	);
+
 	const howToApply = `==========================================================================
 
 HOW TO APPLY ${id} TO YOUR REPOSITORY
@@ -1077,11 +1116,7 @@ ${sourceHeader
 	.map((line) => (line ? `       ${line}` : ''))
 	.join('\n')}
 
-3. (Optional) Reference the LICENSE file and identifier (${id}) in your
-   README. Note that because ${id} restricts specific entities, it is a
-   custom non-OSI license rather than an OSI-approved Open Source
-   license—avoid labeling your project as "Open Source" to prevent
-   confusion.${step4Robots}`;
+${step3Guide}${step4Robots}`;
 
 	const fullDocumentWithGuide = `${fullText}\n\n${howToApply}\n`;
 

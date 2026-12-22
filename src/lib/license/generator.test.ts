@@ -231,6 +231,20 @@ describe('NA0 License Engine', () => {
 			expect(discNorm).toContain('COPYRIGHT HOLDER, AUTHORS, CONTRIBUTORS, OR LICENSORS');
 			expect(sevSec.title).toBe('SEVERABILITY AND CONSTRUCTION');
 			expect(sevNorm).toContain('narrowed and enforced');
+
+			// Line-wrapping and formatting hygiene across all sections & guide
+			expect(license.fullDocumentWithGuide).not.toContain('\r');
+			expect(license.fullDocumentWithGuide).not.toContain('\n\n\n');
+			for (const sec of license.sections) {
+				for (const line of sec.body.split('\n')) {
+					expect(line.endsWith(' ')).toBe(false);
+					expect(line.length).toBeLessThanOrEqual(76);
+				}
+			}
+			for (const line of license.howToApply.split('\n')) {
+				expect(line.endsWith(' ')).toBe(false);
+				expect(line.length).toBeLessThanOrEqual(78);
+			}
 		}
 	});
 
